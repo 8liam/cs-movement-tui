@@ -80,7 +80,7 @@ export const RENDER_TEXTURED = {
   /** Brush-style outline darkening. Off: texture detail would trip it on every pixel. */
   outline: false,
   /** Also skip backface culling on blended and alpha-tested materials (ladders, fences, gates). */
-  doubleSidedAlpha: true,
+  doubleSidedAlpha: false,
   /** Triangles whose doubled area is below this (square units) are dropped at prepare. */
   minDoubledArea: 1e-6,
   /** Buckets in the linear-to-sRGB-byte lookup. */
