@@ -94,7 +94,9 @@ export class GameSession {
     this.player = new PlayerController(this.world, settings.movement, map.spawn);
     this.viewmodel = deps.createViewmodel();
     this.renderer = deps.createRenderer();
-    this.prepared = this.renderer.prepareWorld(map.brushes);
+    this.prepared =
+      (map.mesh !== undefined ? this.renderer.prepareTexturedWorld?.(map.mesh) : undefined) ??
+      this.renderer.prepareWorld(map.brushes);
     this.applySetup(setup);
   }
 

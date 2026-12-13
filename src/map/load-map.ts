@@ -5,6 +5,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CS2_MAP } from './cs2/cs2.config';
 import { decodeCs2Collision } from './cs2/cs2.collision';
+import { loadMapMesh } from '../map-mesh/load-map-mesh';
+import { MAP_MESH_FILE } from '../map-mesh/map-mesh.config';
 import { paintCs2Brushes } from './cs2/cs2-paint';
 import type { Cs2Collision } from './cs2/cs2.types';
 import { buildLegacyMap } from './legacy/legacy-map';
@@ -56,6 +58,8 @@ async function loadCs2(mapsDir?: string): Promise<MapData> {
   const raw: unknown = JSON.parse(await readFile(path, 'utf8'));
   if (!isCs2Collision(raw)) throw new Error(`Malformed CS2 collision file: ${path}`);
   const world = decodeCs2Collision(raw);
+  const meshPath = join(resolveMapsDir(mapsDir), CS2_FILES.dir, MAP_MESH_FILE.name);
+  const mesh = existsSync(meshPath) ? await loadMapMesh(meshPath) : undefined;
   return {
     id: 'cs2',
     brushes: paintCs2Brushes(world.solids, world.spawn),
@@ -63,6 +67,7 @@ async function loadCs2(mapsDir?: string): Promise<MapData> {
     water: world.water,
     spawn: world.spawn,
     sky: CS2_MAP.sky,
+    ...(mesh === undefined ? {} : { mesh }),
   };
 }
 
