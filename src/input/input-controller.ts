@@ -33,6 +33,9 @@ export class InputController {
   /** Mouse cells moved since the last frame. */
   private mouseDx = 0;
   private mouseDy = 0;
+  /** Screen points from the pointer-lock helper since the last frame. */
+  private lockDx = 0;
+  private lockDy = 0;
   private pointer: { x: number; y: number } | null = null;
   /** Which mouse button holds which attack, so a release reported as button "none" still ends it. */
   private readonly mouseHeld = new Set<Button>();
@@ -94,6 +97,12 @@ export class InputController {
     return pulse || (autobhop && anyHeld(held, MOVE_BINDS.jump));
   }
 
+  /** Mouse motion from the pointer-lock helper, in screen points. */
+  addPointerDelta(dx: number, dy: number): void {
+    this.lockDx += dx;
+    this.lockDy += dy;
+  }
+
   /** Turns the view by arrow keys and the mouse cells moved since the last call. Clamps pitch. */
   look(target: LookTarget, held: HeldFn, dt: number, settings: LookSettings): void {
     const turn = (held(LOOK_BINDS.left) ? 1 : 0) - (held(LOOK_BINDS.right) ? 1 : 0);
@@ -104,8 +113,12 @@ export class InputController {
     const sens = settings.sensitivity * settings.mYaw * settings.mouseScale;
     target.yaw -= this.mouseDx * MOUSE_LOOK.countsPerColumn * sens;
     target.pitch -= this.mouseDy * MOUSE_LOOK.countsPerRow * sens;
+    target.yaw -= this.lockDx * MOUSE_LOOK.countsPerPoint * sens;
+    target.pitch -= this.lockDy * MOUSE_LOOK.countsPerPoint * sens;
     this.mouseDx = 0;
     this.mouseDy = 0;
+    this.lockDx = 0;
+    this.lockDy = 0;
     target.pitch = Math.max(-PITCH_CLAMP, Math.min(PITCH_CLAMP, target.pitch));
   }
 
@@ -122,6 +135,8 @@ export class InputController {
     this.jumpPulses = 0;
     this.mouseDx = 0;
     this.mouseDy = 0;
+    this.lockDx = 0;
+    this.lockDy = 0;
     this.pointer = null;
     this.mouseHeld.clear();
     this.keyHeld.clear();

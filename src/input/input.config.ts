@@ -46,9 +46,11 @@ export const LOOK_SPEED = {
 export const MOUSE_LOOK = {
   countsPerColumn: 20,
   countsPerRow: 40,
+  /** With pointer lock: mouse counts per screen point the cursor moved. */
+  countsPerPoint: 1,
 } as const;
 
-export const MOUSE_MODES = ['move', 'drag', 'off'] as const;
+export const MOUSE_MODES = ['lock', 'move', 'drag', 'off'] as const;
 export type MouseMode = (typeof MOUSE_MODES)[number];
 
 export const WHEEL_ACTIONS = ['cycle', 'jump'] as const;

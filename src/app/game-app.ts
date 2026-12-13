@@ -62,7 +62,11 @@ export function createGameApp(deps: GameDeps, launch: LaunchOptions, hooks: Game
   let settingsTab: SettingsTab = 'look';
   let status: LoadStatus = { phase: 'idle' };
   let loadToken = 0;
-  const input = new InputController(() => settings.terminal.mouseMode);
+  const pointerLock = deps.createPointerLock?.() ?? null;
+  // Without the helper (other platforms, no swiftc), 'lock' looks by pointer cells instead.
+  const input = new InputController(() =>
+    settings.terminal.mouseMode === 'lock' && pointerLock?.available !== true ? 'move' : settings.terminal.mouseMode,
+  );
 
   const dispatch = (items: readonly ItemInput[]): void => {
     for (const item of items) session?.viewmodel.dispatch(item);
@@ -155,6 +159,8 @@ export function createGameApp(deps: GameDeps, launch: LaunchOptions, hooks: Game
     let move = NO_MOVE;
     if (!menuOpen) {
       const m = settings.movement;
+      const locked = pointerLock?.takeDelta();
+      if (locked !== undefined) input.addPointerDelta(locked.dx, locked.dy);
       input.look(s.player, held, dt, { sensitivity: m.sensitivity, mYaw: m.mYaw, mouseScale: settings.terminal.mouseScale });
       dispatch(input.attackKeys(held));
       move = input.move(held, frame.time);
@@ -165,6 +171,7 @@ export function createGameApp(deps: GameDeps, launch: LaunchOptions, hooks: Game
 
   return {
     view(frame) {
+      pointerLock?.setLocked(session !== null && !menuOpen && settings.terminal.mouseMode === 'lock');
       if (session !== null) step(frame, session);
       else paint(frame, frame.rect, HOME_STYLE.backdrop);
       if (!menuOpen) return;
@@ -217,6 +224,7 @@ export function createGameApp(deps: GameDeps, launch: LaunchOptions, hooks: Game
 
     dispose() {
       loadToken++;
+      pointerLock?.dispose();
       session?.dispose();
       session = null;
     },

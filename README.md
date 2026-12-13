@@ -29,7 +29,7 @@ held for 500 ms.
 | Shift | Walk |
 | Ctrl or C | Crouch |
 | Arrow keys | Look (cl_yawspeed 210, cl_pitchspeed 225) |
-| Mouse move | Look (no pointer lock, so it stops at the window edge) |
+| Mouse | Look. On macOS the cursor is locked to the window centre while playing; Esc frees it |
 | Left / right click, or E / Q | Primary / secondary attack, throw |
 | 1 2 3 | Knife, flashbang, decoy |
 | Wheel | Cycle items |
@@ -56,7 +56,7 @@ Different in the terminal:
 - Bots are team-coloured boxes, not skinned player models.
 - The knife and grenades are 2D pixel art animated from the same clips.
 - No audio, trails, graphics quality tiers or viewmodel FOV/offset settings.
-- Mouse look has no pointer lock. Arrow keys are the reliable way to turn.
+- Mouse lock is macOS only: a small Swift helper (`src/input/pointer-lock/`, built with `swiftc` on first run) keeps the cursor at the window centre and reports raw movement. Elsewhere, look follows the pointer cells and stops at the window edge.
 - Lighting is per vertex, sampled from the baked lightmap.
 
 ## Scripts

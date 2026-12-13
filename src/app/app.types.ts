@@ -6,6 +6,7 @@ import type { LocalDamage } from '../chasemod/local-damage';
 import type { MatchDeps, MatchFrame } from '../chasemod/match.types';
 import type { PlayerView, Team } from '../gamemode';
 import type { MouseMode } from '../input/input.config';
+import type { PointerLockPort } from '../input/pointer-lock/pointer-lock.types';
 import type { MapData, MapId } from '../map/map.types';
 import type { Framebuffer, SceneRenderer } from '../render/render.types';
 import type { BotSettings, HealthSettings, ViewmodelSettings } from '../settings/settings';
@@ -47,6 +48,8 @@ export interface MatchPort {
 /** Everything from other modules the app is built from. main.ts wires the real ones; tests pass fakes. */
 export interface GameDeps {
   createRenderer(): SceneRenderer;
+  /** Keeps the cursor inside the window (macOS). Absent in tests and on other platforms. */
+  createPointerLock?(): PointerLockPort;
   blit(frame: Frame, rect: Rect, fb: Framebuffer): void;
   loadMap(id: MapId): Promise<MapData>;
   availableMaps(): readonly MapId[];

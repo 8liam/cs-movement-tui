@@ -97,3 +97,14 @@ describe('InputController', () => {
     expect(input.attackKeys(heldOf())).toEqual([{ type: 'primaryUp' }]);
   });
 });
+
+describe('pointer lock look', () => {
+  it('turns like the web game: right is -yaw, down is -pitch', () => {
+    const c = new InputController(() => 'lock');
+    const target = { yaw: 0, pitch: 0 };
+    c.addPointerDelta(10, 5);
+    c.look(target, () => false, 0.016, { sensitivity: 1, mYaw: 0.022, mouseScale: 1 });
+    expect(target.yaw).toBeCloseTo(-0.22);
+    expect(target.pitch).toBeCloseTo(-0.11);
+  });
+});

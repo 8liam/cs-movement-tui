@@ -40,6 +40,7 @@ export const ROWS = {
   mouseMode: {
     label: 'Mouse look',
     items: [
+      { value: 'lock', label: 'Locked to window (macOS)' },
       { value: 'move', label: 'Follow pointer' },
       { value: 'drag', label: 'Only while dragging' },
       { value: 'off', label: 'Off (arrow keys)' },

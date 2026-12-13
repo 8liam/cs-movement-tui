@@ -32,7 +32,7 @@ export const DEFAULT_MAP: MapId = 'cs2';
 
 export const DEFAULT_TUI_SETTINGS: TuiSettings = {
   renderScale: 1,
-  mouseMode: 'move' satisfies MouseMode,
+  mouseMode: 'lock' satisfies MouseMode,
   mouseScale: 1,
   map: DEFAULT_MAP,
 };
