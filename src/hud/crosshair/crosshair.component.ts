@@ -18,7 +18,7 @@ function fillRect(fb: Framebuffer, [x, y, w, h]: Box, color: number): void {
 export function drawCrosshair(fb: Framebuffer, model: CrosshairModel): void {
   if (!model.visible) return;
   const ch = model.settings;
-  const k = CROSSHAIR_SCALE.pixelsPerCssPixel;
+  const k = fb.height / CROSSHAIR_SCALE.referenceHeight;
   const px = (v: number): number => Math.max(CROSSHAIR_SCALE.min, Math.round(v * k));
   const size = px(ch.size);
   const t = px(ch.thickness);
@@ -36,6 +36,6 @@ export function drawCrosshair(fb: Framebuffer, model: CrosshairModel): void {
   if (ch.dot) arms.push([cx - half, cy - half, t, t]);
 
   const color = parseHexColor(ch.color) ?? CROSSHAIR_SCALE.fallbackColor;
-  if (ch.outline) for (const [x, y, w, h] of arms) fillRect(fb, [x - 1, y - 1, w + 2, h + 2], CROSSHAIR_SCALE.outlineColor);
+  if (ch.outline && k >= CROSSHAIR_SCALE.outlineMinPixels) for (const [x, y, w, h] of arms) fillRect(fb, [x - 1, y - 1, w + 2, h + 2], CROSSHAIR_SCALE.outlineColor);
   for (const arm of arms) fillRect(fb, arm, color);
 }

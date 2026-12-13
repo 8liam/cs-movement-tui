@@ -28,7 +28,8 @@ describe('hud', () => {
 
   it('draws the crosshair at the framebuffer centre in its colour, with a gap', () => {
     const target = fb(80, 48);
-    const ch = { ...DEFAULT_SETTINGS.crosshair, color: '#ff0000', outline: false, dot: false, gap: 4, size: 8, tStyle: false };
+    const ch = { ...DEFAULT_SETTINGS.crosshair, color: '#ff0000', outline: false, dot: false, gap: 60, size: 60, tStyle: false };
+    // Settings are 1080p CSS pixels: on a 48 px tall framebuffer, 60 scales to about 3.
     drawCrosshair(target, { visible: true, settings: ch });
     expect(target.color[24 * 80 + 40]).toBe(0);
     const right = [...Array(80).keys()].filter((x) => target.color[24 * 80 + x] === 0xff0000);
