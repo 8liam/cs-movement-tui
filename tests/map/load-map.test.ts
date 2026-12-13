@@ -1,7 +1,8 @@
 // cs2 cases run only where the local, gitignored CS2 import exists.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, sep } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS,
@@ -88,7 +89,8 @@ describe('availableMaps', () => {
   it('resolves a relative maps dir against the package root, not cwd', () => {
     const dir = resolveMapsDir('maps');
     expect(isAbsolute(dir)).toBe(true);
-    expect(dir.endsWith(`cs-movement-tui${sep}maps`)).toBe(true);
+    // The repo root is two levels above this test, whatever the clone is called.
+    expect(dir).toBe(resolve(fileURLToPath(new URL('../..', import.meta.url)), 'maps'));
   });
 });
 
