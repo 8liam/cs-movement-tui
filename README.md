@@ -1,18 +1,69 @@
 # cs-movement-tui
 
-A terminal port of the HNS movement sandbox. Source-engine movement
-(bhop, surf, air strafe, ladders) from [`@unsurf/cs-movement`](https://github.com/unsurf/cs-movement),
-a software 3D renderer drawing half-block pixels, and the offline chasemod
-match with bots.
+The HNS movement sandbox, in a terminal. Source-engine movement (bhop, surf,
+air strafe, ladders) from [`@unsurf/cs-movement`](https://github.com/unsurf/cs-movement),
+a software 3D renderer that draws two pixels per cell with half-blocks, and the
+offline chasemod match with bots.
 
-Work in progress.
+![jukecity](docs/jukecity.png)
+
+## Run
 
 ```bash
 npm install
 npm start
-npm test
+npm start -- --map cs2 --mode t --bots 6    # skip the menu
 ```
 
-Needs Node 24+ and a truecolor terminal. A terminal with the kitty keyboard
-protocol (Ghostty, kitty, WezTerm, iTerm2) reports key releases, so held keys
-move smoothly.
+Needs Node 24+ and a truecolor terminal. Use one with the kitty keyboard
+protocol (Ghostty, kitty, WezTerm, iTerm2): it reports key releases, so held
+keys move smoothly and Shift/Ctrl work alone. Other terminals treat a tap as
+held for 500 ms.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| W A S D | Move |
+| Space | Jump (autobhop on by default) |
+| Shift | Walk |
+| Ctrl or C | Crouch |
+| Arrow keys | Look (cl_yawspeed 210, cl_pitchspeed 225) |
+| Mouse move | Look (no pointer lock, so it stops at the window edge) |
+| Left / right click, or E / Q | Primary / secondary attack, throw |
+| 1 2 3 | Knife, flashbang, decoy |
+| Wheel | Cycle items |
+| F | Inspect |
+| R | Respawn (free roam) |
+| Esc | Menu and settings |
+| Ctrl+C | Quit |
+
+## Maps
+
+- `cs2`: jukecity. Collision from `maps/jukecity-cs2/collision.json`; visuals
+  from `terminal-mesh.bin`, baked from `map.glb`, the low-tier textures and the
+  lightmap by `npx tsx scripts/bake-cs2-mesh.ts`.
+- `legacy`: the original hand-built map, generated in code.
+
+## What matches the web game, and what does not
+
+Same code as the web game: movement physics, collision, tick loop (128 tick,
+interpolated), chasemod rules, bots, nav grid, knife and grenade timing, fall
+damage, settings.
+
+Different in the terminal:
+
+- Bots are team-coloured boxes, not skinned player models.
+- The knife and grenades are 2D pixel art animated from the same clips.
+- No audio, trails, graphics quality tiers or viewmodel FOV/offset settings.
+- Mouse look has no pointer lock. Arrow keys are the reliable way to turn.
+- Lighting is per vertex, sampled from the baked lightmap.
+
+## Scripts
+
+```bash
+npm test                                         # vitest
+npm run typecheck
+npx tsx scripts/bench-render.ts                  # renderer ms/frame
+npx tsx scripts/snapshot.ts out.png cs2 t        # headless frame to PNG
+```
