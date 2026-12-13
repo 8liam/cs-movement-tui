@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "damping": 1,
+  "simStep": 0.002,
+  "spinLookahead": 0.08,
+  "omega": { "thumb": 95, "index": 120, "middle": 100, "ring": 85, "pinky": 72 }
+}
