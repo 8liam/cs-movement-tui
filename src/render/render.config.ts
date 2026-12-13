@@ -64,3 +64,27 @@ export const RENDER_LIMITS = {
   /** Dynamic boxes drawn per frame; extras are skipped. */
   maxBoxes: 256,
 } as const;
+
+/** What a PreparedWorld holds; the renderer picks its draw path by this. */
+export const PREPARED_WORLD_KIND = {
+  brush: 'brush',
+  textured: 'textured',
+} as const;
+
+/** Baked textured mesh path (prepareTexturedWorld). */
+export const RENDER_TEXTURED = {
+  /** Edge of a cubic chunk for frustum culling, in units. */
+  chunkSize: 256,
+  /** Most fog mixed in at full fog distance, 0..1. The map has a sky, so fog stays light. 0 disables it. */
+  fogStrength: 0.3,
+  /** Brush-style outline darkening. Off: texture detail would trip it on every pixel. */
+  outline: false,
+  /** Also skip backface culling on blended and alpha-tested materials (ladders, fences, gates). */
+  doubleSidedAlpha: true,
+  /** Triangles whose doubled area is below this (square units) are dropped at prepare. */
+  minDoubledArea: 1e-6,
+  /** Buckets in the linear-to-sRGB-byte lookup. */
+  srgbBuckets: 4096,
+  /** Bisection steps when locating each sRGB byte threshold. */
+  srgbBisectSteps: 80,
+} as const;

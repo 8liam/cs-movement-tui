@@ -1,11 +1,12 @@
 // Turns convex brushes into chunked, flat-shaded triangles for the rasterizer.
 import type { Brush } from '@unsurf/cs-movement';
-import { RENDER_GEOMETRY } from './render.config';
+import { PREPARED_WORLD_KIND, RENDER_GEOMETRY } from './render.config';
 import type { PaintedBrush, PreparedWorld } from './render.types';
 import { shadeRgb } from './shading';
 
 /** Renderer-owned world. Arrays are flat; triangles and vertices are grouped by chunk. */
 export class InternalWorld implements PreparedWorld {
+  readonly kind = PREPARED_WORLD_KIND.brush;
   constructor(
     /** xyz per vertex. */
     readonly positions: Float32Array,

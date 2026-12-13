@@ -1,11 +1,26 @@
-// Software rasterizer: chunk frustum culling, near clipping, z-buffer, flat shading, fog.
-import { RENDER_CAMERA, RENDER_LIMITS, RENDER_POST, RENDER_RASTER } from './render.config';
+// Software rasterizer: chunk frustum culling, near clipping, z-buffer, flat or textured shading, fog.
+import type { TexturedMesh } from '../map-mesh/map-mesh.types';
+import { RENDER_CAMERA, RENDER_LIMITS, RENDER_POST, RENDER_RASTER, RENDER_TEXTURED } from './render.config';
 import type { DynamicBox, Framebuffer, PaintedBrush, PreparedWorld, RenderScene, SceneRenderer, ViewCamera } from './render.types';
 import { shadeRgb } from './shading';
+import { TexturedRasterizer } from './textured-raster';
+import { TEXTURED_PASS, TexturedWorld, buildTexturedWorld } from './textured-world';
+import { ViewState } from './view-state';
 import { InternalWorld, buildWorld } from './world-builder';
 
-const DEG2RAD = Math.PI / 180;
 const NEAR = RENDER_CAMERA.near;
+
+/** Post-process settings per draw path. */
+interface PostOptions {
+  readonly outline: boolean;
+  /** Fog mixed in at full fog distance, 0..1. */
+  readonly fogStrength: number;
+  /** Keep the colour of pixels with no depth (textured: sky was filled first and may hold blends). */
+  readonly keepSkyColor: boolean;
+}
+
+const BRUSH_POST: PostOptions = { outline: true, fogStrength: 1, keepSkyColor: false };
+const TEXTURED_POST: PostOptions = { outline: RENDER_TEXTURED.outline, fogStrength: RENDER_TEXTURED.fogStrength, keepSkyColor: true };
 
 class SoftwareRenderer implements SceneRenderer {
   private width = 0;
@@ -17,21 +32,9 @@ class SoftwareRenderer implements SceneRenderer {
   private rayScale = new Float32Array(0);
   private rayScaleFocal = -1;
 
-  // Per-frame camera state.
-  private camX = 0;
-  private camY = 0;
-  private camZ = 0;
-  private rx = 0;
-  private rz = 0;
-  private ux = 0;
-  private uy = 0;
-  private uz = 0;
-  private fx = 0;
-  private fy = 0;
-  private fz = 0;
-  private focal = 1;
-  private halfW = 0;
-  private halfH = 0;
+  /** Per-frame camera basis and projection. */
+  private readonly view = new ViewState();
+  private readonly textured = new TexturedRasterizer(this.view);
 
   /** Near-clip scratch: up to 4 view-space vertices (xyz) out of a clipped triangle. */
   private readonly clipOut = new Float32Array(12);
@@ -52,110 +55,64 @@ class SoftwareRenderer implements SceneRenderer {
     return buildWorld(brushes);
   }
 
+  prepareTexturedWorld(mesh: TexturedMesh): PreparedWorld {
+    return buildTexturedWorld(mesh);
+  }
+
   render(camera: ViewCamera, scene: RenderScene): Framebuffer {
     const world = scene.world;
-    if (!(world instanceof InternalWorld)) throw new Error("render: scene.world was not made by this renderer's prepareWorld.");
-    this.setupCamera(camera);
+    this.view.setup(camera, this.width, this.height);
+    if (this.view.focal !== this.rayScaleFocal) this.buildRayScale();
     this.invZ.fill(0);
+    if (world instanceof TexturedWorld) {
+      this.fb.color.fill(scene.sky);
+      const fogFull = scene.fog.color === scene.sky && RENDER_TEXTURED.fogStrength >= 1;
+      this.textured.bind(this.width, this.height, this.fb.color, this.invZ);
+      this.textured.beginFrame(world, fogFull ? scene.fog.far : Infinity);
+      this.textured.drawPass(world, TEXTURED_PASS.opaque);
+      this.drawBoxes(scene);
+      this.textured.drawPass(world, TEXTURED_PASS.overlay);
+      this.textured.drawPass(world, TEXTURED_PASS.blend);
+      this.postProcess(scene, TEXTURED_POST);
+      return this.fb;
+    }
+    if (!(world instanceof InternalWorld)) throw new Error("render: scene.world was not made by this renderer's prepareWorld or prepareTexturedWorld.");
     this.drawWorld(world, scene);
+    this.drawBoxes(scene);
+    this.postProcess(scene, BRUSH_POST);
+    return this.fb;
+  }
+
+  private drawBoxes(scene: RenderScene): void {
     const boxCount = Math.min(scene.boxes.length, RENDER_LIMITS.maxBoxes);
     for (let i = 0; i < boxCount; i++) {
       const box = scene.boxes[i];
       if (box) this.drawBox(box);
     }
-    this.postProcess(scene);
-    return this.fb;
-  }
-
-  private setupCamera(camera: ViewCamera): void {
-    const yaw = camera.yaw * DEG2RAD;
-    const pitch = camera.pitch * DEG2RAD;
-    const sy = Math.sin(yaw);
-    const cy = Math.cos(yaw);
-    const sp = Math.sin(pitch);
-    const cp = Math.cos(pitch);
-    // three.js rotation order YXZ: R = Ry(yaw)·Rx(pitch), camera looks down its local -Z.
-    this.rx = cy;
-    this.rz = -sy;
-    this.ux = sy * sp;
-    this.uy = cp;
-    this.uz = cy * sp;
-    this.fx = -sy * cp;
-    this.fy = sp;
-    this.fz = -cy * cp;
-    this.camX = camera.position.x;
-    this.camY = camera.position.y;
-    this.camZ = camera.position.z;
-    // Hor+: the CS fov is horizontal at 4:3, so the vertical fov is fixed and width follows aspect.
-    const vfov = 2 * Math.atan(Math.tan((camera.fov * DEG2RAD) / 2) * RENDER_CAMERA.fovAspect);
-    this.halfW = this.width / 2;
-    this.halfH = this.height / 2;
-    this.focal = this.halfH / Math.tan(vfov / 2);
-    if (this.focal !== this.rayScaleFocal) this.buildRayScale();
   }
 
   private buildRayScale(): void {
-    const { width, height, focal } = this;
+    const { width, height } = this;
+    const { focal, halfW, halfH } = this.view;
     for (let y = 0; y < height; y++) {
-      const dy = (y + 0.5 - this.halfH) / focal;
+      const dy = (y + 0.5 - halfH) / focal;
       for (let x = 0; x < width; x++) {
-        const dx = (x + 0.5 - this.halfW) / focal;
+        const dx = (x + 0.5 - halfW) / focal;
         this.rayScale[y * width + x] = Math.sqrt(1 + dx * dx + dy * dy);
       }
     }
     this.rayScaleFocal = focal;
   }
 
-  /** False when the AABB is wholly outside one of the five frustum planes (or past full fog). */
-  private boxVisible(minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number, cullDistance: number): boolean {
-    const tx = this.halfW / this.focal;
-    const ty = this.halfH / this.focal;
-    const { rx, rz, ux, uy, uz, fx, fy, fz, camX, camY, camZ } = this;
-    // Inward plane normals through the camera: near (offset by NEAR), left, right, bottom, top.
-    for (let p = 0; p < 5; p++) {
-      let nx: number;
-      let ny: number;
-      let nz: number;
-      let offset = 0;
-      switch (p) {
-        case 0:
-          nx = fx; ny = fy; nz = fz; offset = NEAR;
-          break;
-        case 1:
-          nx = rx + fx * tx; ny = fy * tx; nz = rz + fz * tx;
-          break;
-        case 2:
-          nx = -rx + fx * tx; ny = fy * tx; nz = -rz + fz * tx;
-          break;
-        case 3:
-          nx = ux + fx * ty; ny = uy + fy * ty; nz = uz + fz * ty;
-          break;
-        default:
-          nx = -ux + fx * ty; ny = -uy + fy * ty; nz = -uz + fz * ty;
-      }
-      const px = nx >= 0 ? maxX : minX;
-      const py = ny >= 0 ? maxY : minY;
-      const pz = nz >= 0 ? maxZ : minZ;
-      if (nx * (px - camX) + ny * (py - camY) + nz * (pz - camZ) < offset) return false;
-    }
-    if (cullDistance < Infinity) {
-      const dx = camX < minX ? minX - camX : camX > maxX ? camX - maxX : 0;
-      const dy = camY < minY ? minY - camY : camY > maxY ? camY - maxY : 0;
-      const dz = camZ < minZ ? minZ - camZ : camZ > maxZ ? camZ - maxZ : 0;
-      if (dx * dx + dy * dy + dz * dz > cullDistance * cullDistance) return false;
-    }
-    return true;
-  }
-
   private drawWorld(world: InternalWorld, scene: RenderScene): void {
     const { positions, indices, triColor, triPlane, chunkRanges, chunkBounds, viewX, viewY, viewZ } = world;
-    const { camX, camY, camZ, rx, rz, ux, uy, uz, fx, fy, fz } = this;
+    const { camX, camY, camZ, rx, rz, ux, uy, uz, fx, fy, fz } = this.view;
     // Past full fog a pixel equals the fog colour; skipping it only matters when that differs from the sky.
     const cullDistance = scene.fog.color === scene.sky ? scene.fog.far : Infinity;
     for (let c = 0; c < world.chunkCount; c++) {
       const b = c * 6;
       if (
-        !this.boxVisible(
+        !this.view.boxVisible(
           chunkBounds[b] ?? 0, chunkBounds[b + 1] ?? 0, chunkBounds[b + 2] ?? 0,
           chunkBounds[b + 3] ?? 0, chunkBounds[b + 4] ?? 0, chunkBounds[b + 5] ?? 0,
           cullDistance,
@@ -192,7 +149,7 @@ class SoftwareRenderer implements SceneRenderer {
 
   private drawBox(box: DynamicBox): void {
     const { min, max } = box;
-    const { camX, camY, camZ } = this;
+    const { camX, camY, camZ } = this.view;
     // Only faces whose outside the camera is on can be seen.
     if (camX > max.x) this.drawQuadWorld(max.x, min.y, min.z, max.x, max.y, min.z, max.x, max.y, max.z, max.x, min.y, max.z, shadeRgb(box.color, 1, 0, 0));
     if (camX < min.x) this.drawQuadWorld(min.x, min.y, min.z, min.x, max.y, min.z, min.x, max.y, max.z, min.x, min.y, max.z, shadeRgb(box.color, -1, 0, 0));
@@ -209,7 +166,7 @@ class SoftwareRenderer implements SceneRenderer {
     dx: number, dy: number, dz: number,
     color: number,
   ): void {
-    const { camX, camY, camZ, rx, rz, ux, uy, uz, fx, fy, fz } = this;
+    const { camX, camY, camZ, rx, rz, ux, uy, uz, fx, fy, fz } = this.view;
     ax -= camX; ay -= camY; az -= camZ;
     bx -= camX; by -= camY; bz -= camZ;
     cx -= camX; cy -= camY; cz -= camZ;
@@ -279,16 +236,16 @@ class SoftwareRenderer implements SceneRenderer {
     x2: number, y2: number, z2: number,
     color: number,
   ): void {
-    const f = this.focal;
+    const { focal: f, halfW, halfH } = this.view;
     const iz0 = 1 / z0;
     const iz1 = 1 / z1;
     const iz2 = 1 / z2;
-    const sx0 = this.halfW + x0 * f * iz0;
-    const sy0 = this.halfH - y0 * f * iz0;
-    let sx1 = this.halfW + x1 * f * iz1;
-    let sy1 = this.halfH - y1 * f * iz1;
-    let sx2 = this.halfW + x2 * f * iz2;
-    let sy2 = this.halfH - y2 * f * iz2;
+    const sx0 = halfW + x0 * f * iz0;
+    const sy0 = halfH - y0 * f * iz0;
+    let sx1 = halfW + x1 * f * iz1;
+    let sy1 = halfH - y1 * f * iz1;
+    let sx2 = halfW + x2 * f * iz2;
+    let sy2 = halfH - y2 * f * iz2;
     let jz1 = iz1;
     let jz2 = iz2;
     let area = (sx1 - sx0) * (sy2 - sy0) - (sx2 - sx0) * (sy1 - sy0);
@@ -362,7 +319,7 @@ class SoftwareRenderer implements SceneRenderer {
   }
 
   /** Sky, outline darkening, distance fog, and the linear depth buffer. */
-  private postProcess(scene: RenderScene): void {
+  private postProcess(scene: RenderScene, options: PostOptions): void {
     const { width, height, invZ, rayScale } = this;
     const { color, depth } = this.fb;
     const sky = scene.sky;
@@ -371,7 +328,9 @@ class SoftwareRenderer implements SceneRenderer {
     const fogG = (fog.color >> 8) & 0xff;
     const fogB = fog.color & 0xff;
     const fogSpan = Math.max(1e-6, fog.far - fog.near);
-    const darken = RENDER_POST.edgeDarken;
+    const darken = options.outline ? RENDER_POST.edgeDarken : 1;
+    const fogStrength = options.fogStrength;
+    const keepSky = options.keepSkyColor;
     const curve = RENDER_POST.edgeCurvature;
     for (let y = 0; y < height; y++) {
       const row = y * width;
@@ -379,7 +338,7 @@ class SoftwareRenderer implements SceneRenderer {
         const i = row + x;
         const iz = invZ[i] ?? 0;
         if (iz <= 0) {
-          color[i] = sky;
+          if (!keepSky) color[i] = sky;
           depth[i] = Infinity;
           continue;
         }
@@ -388,19 +347,19 @@ class SoftwareRenderer implements SceneRenderer {
         let c = color[i] ?? 0;
         let k = 1;
         // Outline: colour change to the right/below, or a break in the plane's affine 1/z.
-        if (x + 1 < width && x > 0) {
+        if (darken !== 1 && x + 1 < width && x > 0) {
           const l = invZ[i - 1] ?? 0;
           const r = invZ[i + 1] ?? 0;
           if ((color[i + 1] ?? 0) !== c || r <= 0 || Math.abs(l - 2 * iz + r) > curve * iz) k = darken;
         }
-        if (k === 1 && y + 1 < height && y > 0) {
+        if (darken !== 1 && k === 1 && y + 1 < height && y > 0) {
           const u = invZ[i - width] ?? 0;
           const d = invZ[i + width] ?? 0;
           if (d <= 0 || Math.abs(u - 2 * iz + d) > curve * iz) k = darken;
           else if ((color[i + width] ?? 0) !== c) k = darken;
         }
         let t = (z * (rayScale[i] ?? 1) - fog.near) / fogSpan;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        t = (t < 0 ? 0 : t > 1 ? 1 : t) * fogStrength;
         if (k === 1 && t === 0) continue;
         const s = k * (1 - t);
         const r = ((c >> 16) & 0xff) * s + fogR * t;
@@ -415,4 +374,9 @@ class SoftwareRenderer implements SceneRenderer {
 
 export function createSceneRenderer(): SceneRenderer {
   return new SoftwareRenderer();
+}
+
+/** Prepares the baked textured map mesh for any renderer from createSceneRenderer. See PrepareTexturedWorld. */
+export function prepareTexturedWorld(mesh: TexturedMesh): PreparedWorld {
+  return buildTexturedWorld(mesh);
 }

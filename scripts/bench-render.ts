@@ -1,9 +1,13 @@
-// Renders the CS2 map from its spawn and prints ms/frame, then times the terminal blit.
+// Renders the CS2 map from its spawn and prints ms/frame, then times the terminal blit,
+// then the baked textured mesh (terminal-mesh.bin) from spawn and from above the rooftops.
+import { existsSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { createCanvas, createTestApp, drawCanvas, type Frame } from 'tui';
+import { CS2_MAP } from '../src/map/cs2/cs2.config';
+import { loadMapMesh } from '../src/map-mesh/load-map-mesh';
 import { blitFramebuffer } from '../src/render/blit';
-import type { Framebuffer, RenderScene } from '../src/render/render.types';
-import { createSceneRenderer } from '../src/render/scene-renderer';
+import type { Framebuffer, RenderScene, ViewCamera } from '../src/render/render.types';
+import { createSceneRenderer, prepareTexturedWorld } from '../src/render/scene-renderer';
 import { FOG, SKY, loadCs2Fixture } from '../tests/render/cs2-fixture';
 
 const SIZES = [
@@ -84,5 +88,49 @@ if (fixture) {
     };
     createTestApp({ columns, rows, view });
     console.log(report);
+  }
+}
+
+const TEXTURED_MESH_PATH = new URL('../maps/jukecity-cs2/terminal-mesh.bin', import.meta.url);
+const TEXTURED_SIZES = [
+  [240, 128, 8],
+  [400, 200, 16],
+] as const;
+/** Eye height for the rooftop sweep: above the highest roofs (mesh max y is about 887). */
+const ROOFTOP_Y = 950;
+const ROOFTOP_PITCH = -20;
+
+if (fixture && existsSync(TEXTURED_MESH_PATH)) {
+  const mesh = await loadMapMesh(TEXTURED_MESH_PATH.pathname);
+  const renderer = createSceneRenderer();
+  const t0 = performance.now();
+  const world = prepareTexturedWorld(mesh);
+  console.log(`prepareTexturedWorld: ${world.triangleCount} triangles in ${(performance.now() - t0).toFixed(0)} ms`);
+  const scene: RenderScene = { world, boxes: [], sky: CS2_MAP.sky, fog: { ...FOG, color: CS2_MAP.sky } };
+  const spawn = fixture.spawnCamera(0, 0).position;
+  const rooftop = (yaw: number): ViewCamera => ({ position: { x: spawn.x, y: ROOFTOP_Y, z: spawn.z }, yaw, pitch: ROOFTOP_PITCH, fov: 90 });
+  const sweep = (camera: (i: number) => ViewCamera): { avg: number; worst: number } => {
+    let total = 0;
+    let worst = 0;
+    for (let i = 0; i < FRAMES; i++) {
+      const view = camera(i);
+      const start = performance.now();
+      renderer.render(view, scene);
+      const ms = performance.now() - start;
+      total += ms;
+      if (ms > worst) worst = ms;
+    }
+    return { avg: total / FRAMES, worst };
+  };
+  for (const [w, h, target] of TEXTURED_SIZES) {
+    renderer.resize(w, h);
+    for (let i = 0; i < WARMUP; i++) renderer.render(fixture.spawnCamera(i * 12, 0), scene);
+    const atSpawn = sweep((i) => fixture.spawnCamera((i * 360) / FRAMES, Math.sin(i / 20) * 20));
+    const onRoof = sweep((i) => rooftop((i * 360) / FRAMES));
+    const avg = (atSpawn.avg + onRoof.avg) / 2;
+    console.log(
+      `textured ${w}x${h}: spawn sweep avg ${atSpawn.avg.toFixed(2)} ms, worst ${atSpawn.worst.toFixed(2)} ms; ` +
+        `rooftop sweep avg ${onRoof.avg.toFixed(2)} ms, worst ${onRoof.worst.toFixed(2)} ms; ` +
+        `combined avg ${avg.toFixed(2)} ms (target <= ${target} ms: ${avg <= target ? 'ok' : 'MISS'})`);
   }
 }

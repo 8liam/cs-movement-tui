@@ -1,6 +1,8 @@
 // Contract between the game and the software renderer. The renderer draws
 // into a plain RGB framebuffer; the app blits it to the terminal.
 import type { Brush } from '@unsurf/cs-movement';
+import type { TexturedMesh } from '../map-mesh/map-mesh.types';
+import type { PREPARED_WORLD_KIND } from './render.config';
 
 /** A colour as 0xrrggbb. */
 export type Rgb = number;
@@ -41,7 +43,7 @@ export interface Fog {
   readonly far: number;
 }
 
-/** What one frame shows. `world` is prepared once per map with prepareWorld. */
+/** What one frame shows. `world` is prepared once per map with prepareWorld or prepareTexturedWorld. */
 export interface RenderScene {
   readonly world: PreparedWorld;
   readonly boxes: readonly DynamicBox[];
@@ -49,10 +51,20 @@ export interface RenderScene {
   readonly fog: Fog;
 }
 
-/** Opaque, renderer-owned geometry built from the map's brushes. */
+export type PreparedWorldKind = (typeof PREPARED_WORLD_KIND)[keyof typeof PREPARED_WORLD_KIND];
+
+/** Opaque, renderer-owned geometry: flat-shaded brushes or the baked textured mesh. */
 export interface PreparedWorld {
   readonly triangleCount: number;
+  /** Set by the renderer's builders; render() draws by it. Absent means brush. */
+  readonly kind?: PreparedWorldKind;
 }
+
+/**
+ * Builds a textured world from the baked map mesh, once per map. Collision brushes stay for
+ * physics only. SceneRenderer.prepareTexturedWorld, also exported standalone from scene-renderer.ts.
+ */
+export type PrepareTexturedWorld = (mesh: TexturedMesh) => PreparedWorld;
 
 export interface Framebuffer {
   readonly width: number;
@@ -67,5 +79,10 @@ export interface SceneRenderer {
   /** Pixel size of the framebuffer. With half-blocks a cell is 1×2 pixels. */
   resize(width: number, height: number): void;
   prepareWorld(brushes: readonly PaintedBrush[]): PreparedWorld;
+  /**
+   * Builds the world from the baked textured map mesh instead of brushes. Optional so test fakes
+   * need not implement it: `renderer.prepareTexturedWorld?.(mesh) ?? renderer.prepareWorld(brushes)`.
+   */
+  prepareTexturedWorld?(mesh: TexturedMesh): PreparedWorld;
   render(camera: ViewCamera, scene: RenderScene): Framebuffer;
 }
