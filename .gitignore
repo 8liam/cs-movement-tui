@@ -1,6 +1,4 @@
 node_modules/
 dist/
-# Third-party map assets stay local: see README.
-maps/
 *.log
 .DS_Store
