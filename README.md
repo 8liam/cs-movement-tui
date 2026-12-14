@@ -1,5 +1,7 @@
 # cs-movement-tui
 
+[![ci](https://github.com/8liam/cs-movement-tui/actions/workflows/ci.yml/badge.svg)](https://github.com/8liam/cs-movement-tui/actions/workflows/ci.yml)
+
 The HNS movement sandbox, in a terminal. Source-engine movement (bhop, surf,
 air strafe, ladders) from [`@unsurf/cs-movement`](https://github.com/unsurf/cs-movement),
 a software 3D renderer that draws two pixels per cell with half-blocks, and the
@@ -10,6 +12,8 @@ offline chasemod match with bots.
 ## Run
 
 ```bash
+git clone https://github.com/8liam/cs-movement-tui
+cd cs-movement-tui
 npm install
 npm start
 npm start -- --map cs2 --mode t --bots 6    # skip the menu
@@ -56,8 +60,37 @@ Different in the terminal:
 - Bots are team-coloured boxes, not skinned player models.
 - The knife and grenades are 2D pixel art animated from the same clips.
 - No audio, trails, graphics quality tiers or viewmodel FOV/offset settings.
-- Mouse lock is macOS only: a small Swift helper (`src/input/pointer-lock/`, built with `swiftc` on first run) keeps the cursor at the window centre and reports raw movement. Elsewhere, look follows the pointer cells and stops at the window edge.
+- Mouse lock is macOS only: a small Swift helper (`src/input/pointer-lock/`, built with `swiftc` on first run) keeps the cursor at the window centre and reports raw movement. It moves the cursor of the Mac the game runs on, so it does nothing over SSH or a remote terminal. Elsewhere, look follows the pointer cells and stops at the window edge. Pick a mode under Esc, Settings, Mouse.
 - Lighting is per vertex, sampled from the baked lightmap.
+
+## How it renders
+
+Each frame is software-rasterised into a framebuffer, then blitted with
+`▀` half-blocks: one cell holds two pixels, foreground on top, background below.
+A 200x55 terminal is a 200x110 image.
+
+- Brush maps (legacy) clip each brush's planes into polygons, z-buffer them and
+  flat-shade with fog.
+- Jukecity draws a baked textured mesh (69k triangles, 65 materials) with
+  perspective-correct UVs, per-vertex lightmap light, alpha and decal passes and
+  the same neutral tone mapping as the web build.
+- Chunks outside the view frustum are skipped before rasterising.
+
+Movement runs on a fixed 128 tick and the camera interpolates between ticks,
+so physics match the web game whatever the terminal frame rate.
+
+## Layout
+
+```
+src/app/         game loop, session, menu wiring
+src/render/      rasteriser, textured path, half-block blit
+src/map/         map loading (legacy brushes, cs2 collision + mesh)
+src/map-mesh/    GLB + texture baker used by scripts/bake-cs2-mesh.ts
+src/chasemod/    offline match, bots, HUD
+src/viewmodel/   knife and grenades
+src/input/       keys, mouse modes, macOS pointer lock
+maps/            jukecity collision, mesh, textures
+```
 
 ## Scripts
 
