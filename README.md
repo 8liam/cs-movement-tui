@@ -3,13 +3,20 @@
 [![ci](https://github.com/8liam/cs-movement-tui/actions/workflows/ci.yml/badge.svg)](https://github.com/8liam/cs-movement-tui/actions/workflows/ci.yml)
 
 The HNS movement sandbox, in a terminal. Source-engine movement (bhop, surf,
-air strafe, ladders) from [`@unsurf/cs-movement`](https://github.com/unsurf/cs-movement),
+air strafe, ladders) from [`@unsurf/cs-movement`](https://github.com/8liam/cs-movement),
 a software 3D renderer that draws two pixels per cell with half-blocks, and the
 offline chasemod match with bots.
 
-![jukecity](docs/jukecity.png)
+![jukecity](https://raw.githubusercontent.com/8liam/cs-movement-tui/main/docs/jukecity.png)
 
 ## Run
+
+```bash
+npx cs-movement-tui
+npx cs-movement-tui --map cs2 --mode t --bots 6    # skip the menu
+```
+
+Or from source:
 
 ```bash
 git clone https://github.com/8liam/cs-movement-tui
@@ -100,3 +107,7 @@ npm run typecheck
 npx tsx scripts/bench-render.ts                  # renderer ms/frame
 npx tsx scripts/snapshot.ts out.png cs2 t        # headless frame to PNG
 ```
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
