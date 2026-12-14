@@ -10,16 +10,43 @@
   "type": "module",
   "dependencies": {
     "@unsurf/cs-movement": "^0.4.4",
+    "tsx": "^4.23.16",
     "tui": "^0.5.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "sharp": "^0.35.6",
-    "tsx": "^4.23.16",
     "typescript": "5.7",
     "vitest": "^3.2.7"
   },
   "engines": {
     "node": ">=24"
-  }
+  },
+  "bin": {
+    "cs-movement-tui": "bin/cs-movement-tui.mjs"
+  },
+  "license": "Apache-2.0",
+  "author": "8liam",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/8liam/cs-movement-tui.git"
+  },
+  "homepage": "https://github.com/8liam/cs-movement-tui#readme",
+  "bugs": "https://github.com/8liam/cs-movement-tui/issues",
+  "files": [
+    "bin",
+    "src",
+    "maps/jukecity-cs2/collision.json",
+    "maps/jukecity-cs2/terminal-mesh.bin",
+    "NOTICE"
+  ],
+  "keywords": [
+    "counter-strike",
+    "bhop",
+    "surf",
+    "terminal",
+    "tui",
+    "game",
+    "software-renderer"
+  ]
 }
